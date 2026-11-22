@@ -23,6 +23,24 @@
     wdiff     = diff --word-diff=plain
 	delete-merged-branches = !git branch --merged | grep -v \\* | xargs -I % git branch -d %
 	cleanup-branches = !git fetch --prune && git branch -vv | grep \": gone]\" | awk \"{print \\$1}\" | xargs -r git branch -D
+	# Remove worktrees (and their local branches) whose GitHub PR is merged. Requires gh.
+	# -n: dry run, -f: also remove worktrees with uncommitted changes
+	cleanup-worktrees = "!f() { \
+		dry=; force=; \
+		for a in \"$@\"; do case $a in -n) dry=1 ;; -f) force=1 ;; *) echo 'usage: git cleanup-worktrees [-n] [-f]' >&2; return 1 ;; esac; done; \
+		main=$(git worktree list --porcelain | sed -n '1s/^worktree //p'); \
+		cur=$(git rev-parse --show-toplevel); \
+		git worktree list --porcelain \
+		| awk '/^worktree /{p=substr($0,10)} /^branch /{sub(\"refs/heads/\",\"\",$2); print $2\" \"p}' \
+		| while read -r branch path; do \
+			if [ \"$path\" = \"$main\" ] || [ \"$path\" = \"$cur\" ]; then continue; fi; \
+			pr=$(gh pr list --head \"$branch\" --state merged --json number --jq '.[0].number' </dev/null); \
+			if [ -z \"$pr\" ]; then continue; fi; \
+			if [ -z \"$force\" ] && [ -n \"$(git -C \"$path\" status --porcelain)\" ]; then echo \"skip (uncommitted changes, use -f): $path [$branch, #$pr]\"; continue; fi; \
+			if [ -n \"$dry\" ]; then echo \"would remove: $path [$branch, #$pr]\"; continue; fi; \
+			git worktree remove ${force:+--force} \"$path\" && git branch -D \"$branch\" && echo \"removed: $path [$branch, #$pr]\"; \
+		done; \
+	}; f"
 
 [difftool "sourcetree"]
 	cmd = opendiff \"$LOCAL\" \"$REMOTE\"

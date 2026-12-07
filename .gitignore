@@ -3,3 +3,7 @@ cmux/work-*.sh
 .tmuxinator/work-*.yml
 .claude/settings.local.json
 home.codex/skills/.system/
+home.claude/skills/.trash/
+home.claude/skills/synced/
+__pycache__
+

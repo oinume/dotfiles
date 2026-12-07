@@ -10,3 +10,4 @@ worktrees/
 .playwright-cli/
 .playwright-mcp/
 logs/
+.butler/

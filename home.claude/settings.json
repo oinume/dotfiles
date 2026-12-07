@@ -1,8 +1,71 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "agentPushNotifEnabled": true,
+  "alwaysThinkingEnabled": true,
   "cleanupPeriodDays": 90,
+  "effortLevel": "medium",
+  "enabledPlugins": {
+    "codex@openai-codex": true,
+    "gopls-lsp@claude-plugins-official": true,
+    "skill-creator@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true
+  },
   "env": {
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1"
+  },
+  "extraKnownMarketplaces": {
+    "anthropic-agent-skills": {
+      "source": {
+        "repo": "anthropics/skills",
+        "source": "github"
+      }
+    },
+    "openai-codex": {
+      "source": {
+        "repo": "openai/codex-plugin-cc",
+        "source": "github"
+      }
+    },
+    "phpstorm-marketplace": {
+      "source": {
+        "repo": "jetbrains/phpstorm-claude-marketplace",
+        "source": "github"
+      }
+    }
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "command": "~/.claude/notify.sh",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "echo '{\"cwd\": \"'\"$(pwd)\"'\", \"notification_type\": \"stop\"}' | ~/.claude/notify.sh",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
+  "model": "opus",
+  "modelSettings": {
+    "claude-fable-5-1": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "high"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "high"
+    }
   },
   "permissions": {
     "allow": [
@@ -83,6 +146,18 @@
       "WebFetch(domain:www.apollographql.com)",
       "WebSearch"
     ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(chmod *)",
+      "Bash(wget *)",
+      "Bash(curl https://*)",
+      "Bash(curl * https://*)",
+      "Bash(git checkout *)",
+      "Bash(git merge *)",
+      "Bash(git push -f*)",
+      "Bash(git rebase *)"
+    ],
+    "defaultMode": "auto",
     "deny": [
       "Bash(sudo *)",
       "Bash(git reset *)",
@@ -104,87 +179,14 @@
       "Read(**/*secret*)",
       "Read(~/.config/*)",
       "Read(~/.*local*)"
-    ],
-    "ask": [
-      "Bash(rm *)",
-      "Bash(chmod *)",
-      "Bash(wget *)",
-      "Bash(curl https://*)",
-      "Bash(curl * https://*)",
-      "Bash(git checkout *)",
-      "Bash(git merge *)",
-      "Bash(git push -f*)",
-      "Bash(git rebase *)"
-    ],
-    "defaultMode": "auto"
-  },
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo '{\"cwd\": \"'\"$(pwd)\"'\", \"notification_type\": \"stop\"}' | ~/.claude/notify.sh"
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/notify.sh"
-          }
-        ]
-      }
     ]
   },
-  "enabledPlugins": {
-    "gopls-lsp@claude-plugins-official": true,
-    "codex@openai-codex": true,
-    "superpowers@claude-plugins-official": true,
-    "skill-creator@claude-plugins-official": true
-  },
-  "extraKnownMarketplaces": {
-    "openai-codex": {
-      "source": {
-        "source": "github",
-        "repo": "openai/codex-plugin-cc"
-      }
-    },
-    "anthropic-agent-skills": {
-      "source": {
-        "source": "github",
-        "repo": "anthropics/skills"
-      }
-    },
-    "phpstorm-marketplace": {
-      "source": {
-        "source": "github",
-        "repo": "jetbrains/phpstorm-claude-marketplace"
-      }
-    }
-  },
+  "plansDirectory": ".mine/plans",
   "sandbox": {
     "excludedCommands": [
       "aws *"
     ]
   },
-  "alwaysThinkingEnabled": true,
-  "effortLevel": "medium",
-  "modelSettings": {
-    "claude-fable-5-1": {
-      "effortLevel": "high"
-    },
-    "claude-opus-5-5": {
-      "effortLevel": "high"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "high"
-    }
-  },
-  "plansDirectory": ".mine/plans",
-  "tui": "fullscreen",
-  "agentPushNotifEnabled": true
+  "switchModelsOnFlag": true,
+  "tui": "fullscreen"
 }

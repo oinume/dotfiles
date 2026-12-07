@@ -26,6 +26,7 @@
       "Bash(aws scheduler list-*)",
       "Bash(aws cloudformation describe-*)",
       "Bash(codex *)",
+      "Bash(herdr *)",
       "Bash(lcodex *)",
       "Bash(curl http://localhost*)",
       "Bash(curl * http://localhost*)",

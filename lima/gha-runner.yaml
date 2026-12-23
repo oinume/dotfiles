@@ -1,0 +1,165 @@
+# Lima VM for a self-hosted GitHub Actions runner (Apple Silicon).
+# Created and managed by ../gha-runner.sh. The runner itself is registered by that script.
+
+# networkOpts.hostLoopback needs Lima 2.3.
+minimumLimaVersion: 2.3.0
+
+base:
+- template:_images/ubuntu-24.04
+
+vmType: vz
+arch: aarch64
+cpus: 2
+memory: 4GiB
+disk: 30GiB
+
+vmOpts:
+  vz:
+    # Run linux/amd64 containers and image builds with Rosetta instead of QEMU.
+    rosetta:
+      enabled: true
+      binfmt: true
+
+# Never share the Mac's files with CI jobs. (The usual Lima templates mount the home directory.)
+mounts: []
+
+# Keep CI jobs away from services listening on the Mac's loopback. Enforced on the Mac, not in the VM.
+networkOpts:
+  hostLoopback: false
+
+# Do not expose ports opened by CI jobs (e.g. `services:`) on the Mac.
+portForwards:
+- guestIP: 0.0.0.0
+  guestIPMustBeZero: false
+  proto: any
+  ignore: true
+
+# Docker Engine is installed below.
+containerd:
+  system: false
+  user: false
+
+provision:
+# Reject new connections from the VM and its containers to private networks (the home LAN).
+# This is a separate table, so Docker rewriting its own rules does not affect it. A reject here is
+# final, while an accept still goes through Docker's chains.
+- mode: data
+  path: /etc/gha-runner/firewall.nft
+  content: |
+    # Create, delete, create: makes loading this file idempotent.
+    table inet gha_runner_guard
+    delete table inet gha_runner_guard
+
+    table inet gha_runner_guard {
+      set private4 {
+        type ipv4_addr
+        flags interval
+        # 100.64.0.0/10 is the tailnet, reachable through the Mac if it runs Tailscale.
+        elements = { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }
+      }
+
+      set private6 {
+        type ipv6_addr
+        flags interval
+        elements = { fc00::/7, fe80::/10 }
+      }
+
+      chain guard {
+        # Replies, including the SSH connection used by `limactl shell`.
+        ct state established,related accept
+
+        # Loopback and Docker bridges. Matched by interface because a subnet such as
+        # 172.17.0.0/16 could also be used by the LAN.
+        oifname "lo" accept
+        oifname "docker0" accept
+        oifname "br-*" accept
+
+        # Lima's gateway: DNS and DHCP renewal only. `ct original` also matches when Lima
+        # redirects DNS to another port.
+        ct original ip daddr { 192.168.5.2, 192.168.5.3 } meta l4proto { tcp, udp } ct original proto-dst 53 accept
+        ip daddr 192.168.5.2 udp sport 68 udp dport 67 accept
+
+        # IPv6 neighbor discovery.
+        icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
+
+        ip daddr @private4 counter reject with icmpx admin-prohibited
+        ip6 daddr @private6 counter reject with icmpx admin-prohibited
+      }
+
+      # The VM's own traffic.
+      chain output {
+        type filter hook output priority filter - 5; policy accept;
+        jump guard
+      }
+
+      # Traffic from containers.
+      chain forward {
+        type filter hook forward priority filter - 5; policy accept;
+        jump guard
+      }
+    }
+- mode: data
+  path: /etc/systemd/system/gha-runner-firewall.service
+  content: |
+    [Unit]
+    Description=Block access to private networks from CI jobs
+    DefaultDependencies=no
+    After=local-fs.target systemd-modules-load.service
+    Before=network-pre.target docker.service shutdown.target
+    Wants=network-pre.target
+    Conflicts=shutdown.target
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=/usr/sbin/nft -f /etc/gha-runner/firewall.nft
+    ExecReload=/usr/sbin/nft -f /etc/gha-runner/firewall.nft
+
+    [Install]
+    WantedBy=multi-user.target
+# Provision scripts run on every boot, so they must be idempotent.
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    if ! command -v nft >/dev/null; then
+      apt-get update
+      DEBIAN_FRONTEND=noninteractive apt-get install -y nftables
+    fi
+    systemctl daemon-reload
+    systemctl enable --now gha-runner-firewall.service
+    # Reload rather than restart: the runner service requires this unit and would restart too.
+    systemctl reload gha-runner-firewall.service
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    # No sudo for this user, but note that the docker group is equivalent to root in the VM.
+    id runner >/dev/null 2>&1 || useradd --create-home --shell /bin/bash runner
+    if [ ! -e /etc/gha-runner/provisioned ]; then
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y build-essential ca-certificates curl git jq unzip xz-utils zip zstd
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      . /etc/os-release
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+        >/etc/apt/sources.list.d/docker.list
+      apt-get update
+      apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      touch /etc/gha-runner/provisioned
+    fi
+    usermod --append --groups docker runner
+    systemctl enable --now docker.service
+
+probes:
+- description: firewall and Docker to be ready
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    if ! timeout 300s bash -c "until systemctl is-active gha-runner-firewall.service docker.service; do sleep 3; done"; then
+      echo >&2 "firewall or Docker is not running"
+      exit 1
+    fi
+  hint: See "/var/log/cloud-init-output.log" in the guest

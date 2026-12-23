@@ -38,6 +38,25 @@ Install Codex plugins
 ./codex-plugins.sh
 ```
 
+## Set up a self-hosted GitHub Actions runner
+
+Runs the runner in a Lima VM on an Apple Silicon Mac. Use it only for private repositories.
+`gh` must be logged in as an administrator of the repository.
+
+```bash
+brew install lima
+softwareupdate --install-rosetta
+./gha-runner.sh setup OWNER/REPO
+./gha-runner.sh verify
+```
+
+The VM starts when you log in to the Mac. Changes to `lima/gha-runner.yaml` apply only to a new VM,
+so run `delete` and then `setup` again after editing it.
+
+The firewall runs inside the VM. It stops ordinary code in a job from reaching the home LAN, but
+jobs can use Docker, which is equivalent to root in the VM, so code that targets this setup could
+turn it off.
+
 ## Agent skills
 
 User skills are managed in `home.codex/skills` and `home.claude/skills`.

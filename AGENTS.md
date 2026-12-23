@@ -37,6 +37,8 @@ brew bundle install  # Install Homebrew packages from Brewfile
 - **`.config/git/ignore`** — Global git ignore patterns.
 - **`go.sh`** — Go tool installation script.
 - **`npm.sh`** — npm global package installation script.
+- **`gha-runner.sh`** — Manages a self-hosted GitHub Actions runner in a Lima VM on an Apple Silicon Mac (`setup`, `status`, `verify`, `unregister`, `delete`). Never put registration tokens or private repository names in this public repository; the repository is a command-line argument.
+- **`lima/gha-runner.yaml`** — Lima VM definition used by `gha-runner.sh` (resources, Rosetta, Docker, and the firewall that blocks access to the home LAN).
 - **`bin/`** — Utility scripts (e.g., `goimports.sh`).
 - **`raycast/`** — Raycast script commands and configs.
 
